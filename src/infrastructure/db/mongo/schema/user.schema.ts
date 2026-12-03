@@ -8,6 +8,7 @@ import { IUser } from '../../../../domain/user/interfaces/user.interface';
  */
 export interface IMUser extends IUser {
   _id: Types.ObjectId;
+  passwordHash: string;
 }
 
 export const userSchema = new mongoose.Schema<IMUser>({
@@ -15,6 +16,11 @@ export const userSchema = new mongoose.Schema<IMUser>({
     type: String,
     required: true,
     unique: true, // Assuming IDs are unique
+  },
+  passwordHash: {
+    required: true,
+    type: String,
+    select: false, // Exclude passwordHash from query results by default
   },
   name: {
     type: String,
@@ -24,6 +30,8 @@ export const userSchema = new mongoose.Schema<IMUser>({
     type: String,
     required: true,
     unique: true, // Assuming emails are unique
+    lowercase: true, // Store emails in lowercase for consistency
+    trim: true, // Remove whitespace from the beginning and end of the email
     match: [
       /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
       'Please provide a valid email address',

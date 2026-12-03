@@ -1,4 +1,5 @@
 import { IPagination } from '../../common/pagination.interface';
+import { IPasswordHasher } from '../../common/password-hasher.interface';
 import { IUserRepositoryRead } from '../repository/user.repository.read';
 import { IUserRepositoryWrite } from '../repository/user.repository.write';
 import { IUser } from './user.interface';
@@ -7,6 +8,7 @@ export interface IParamsCreateUser {
   id: string;
   name: string;
   email: string;
+  password: string;
   createdAt: Date;
 }
 
@@ -18,6 +20,7 @@ export interface IParamsUpdateUser {
 export interface IParamsUserService {
   userRepositoryRead: IUserRepositoryRead;
   userRepositoryWrite: IUserRepositoryWrite;
+  passwordHasher: IPasswordHasher;
 }
 
 export interface IUserService {

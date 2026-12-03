@@ -4,6 +4,8 @@ import { IUserRepositoryWrite } from '../../domain/user/repository/user.reposito
 import { IUser } from '../../domain/user/interfaces/user.interface';
 import { ConflictError } from '../../domain/errors/conflict.error';
 import { NotFoundError } from '../../domain/errors/not-found.error';
+import { IPasswordHasher } from '../../domain/common/password-hasher.interface';
+import { IParamsCreateUser } from '../../domain/user/interfaces/user.service.interface';
 
 const A_USER: IUser = {
   id: 'user-1',
@@ -12,8 +14,16 @@ const A_USER: IUser = {
   createdAt: new Date('2026-01-01T00:00:00.000Z'),
 };
 
+const PLAIN_PASSWORD = 'secret123';
+
+// Deterministic fake: lets the tests assert exactly what reached the repository.
+const FAKE_HASH_PREFIX = 'hashed:';
+
+const NEW_USER: IParamsCreateUser = { ...A_USER, password: PLAIN_PASSWORD };
+
 let userRepositoryRead: jest.Mocked<IUserRepositoryRead>;
 let userRepositoryWrite: jest.Mocked<IUserRepositoryWrite>;
+let passwordHasher: jest.Mocked<IPasswordHasher>;
 let userService: UserService;
 
 beforeEach(() => {
@@ -27,7 +37,15 @@ beforeEach(() => {
     updateUserById: jest.fn(),
     deleteUserById: jest.fn(),
   };
-  userService = new UserService({ userRepositoryRead, userRepositoryWrite });
+  passwordHasher = {
+    hash: jest.fn(async (plain: string) => `${FAKE_HASH_PREFIX}${plain}`),
+    compare: jest.fn(),
+  };
+  userService = new UserService({
+    userRepositoryRead,
+    userRepositoryWrite,
+    passwordHasher,
+  });
 });
 
 describe('When we create a user', () => {
@@ -35,17 +53,68 @@ describe('When we create a user', () => {
     userRepositoryRead.findUserByEmail.mockResolvedValue(null);
     userRepositoryWrite.createUser.mockResolvedValue(A_USER);
 
-    const createdUser = await userService.createUser(A_USER);
+    const createdUser = await userService.createUser(NEW_USER);
 
     expect(createdUser).toEqual(A_USER);
-    expect(userRepositoryWrite.createUser).toHaveBeenCalledWith(A_USER);
+    expect(userRepositoryWrite.createUser).toHaveBeenCalledWith(
+      A_USER,
+      `${FAKE_HASH_PREFIX}${PLAIN_PASSWORD}`,
+    );
+  });
+
+  it('should hash the password and never send the plain password to the repository', async () => {
+    userRepositoryRead.findUserByEmail.mockResolvedValue(null);
+    userRepositoryWrite.createUser.mockResolvedValue(A_USER);
+
+    await userService.createUser(NEW_USER);
+
+    expect(passwordHasher.hash).toHaveBeenCalledWith(PLAIN_PASSWORD);
+    const [userArg, hashArg] = userRepositoryWrite.createUser.mock.calls[0];
+    expect(hashArg).not.toBe(PLAIN_PASSWORD);
+    expect(userArg).not.toHaveProperty('password');
+    expect(JSON.stringify(userArg)).not.toContain(PLAIN_PASSWORD);
+  });
+
+  it('should normalize the email before checking duplicates and before saving', async () => {
+    userRepositoryRead.findUserByEmail.mockResolvedValue(null);
+    userRepositoryWrite.createUser.mockResolvedValue(A_USER);
+
+    await userService.createUser({ ...NEW_USER, email: '  Ana@X.COM ' });
+
+    expect(userRepositoryRead.findUserByEmail).toHaveBeenCalledWith(
+      'ana@x.com',
+    );
+    const [userArg] = userRepositoryWrite.createUser.mock.calls[0];
+    expect(userArg.email).toBe('ana@x.com');
   });
 
   it('should throw ConflictError when the email is already in use', async () => {
     userRepositoryRead.findUserByEmail.mockResolvedValue(A_USER);
 
-    await expect(userService.createUser(A_USER)).rejects.toThrow(ConflictError);
+    await expect(userService.createUser(NEW_USER)).rejects.toThrow(
+      ConflictError,
+    );
     expect(userRepositoryWrite.createUser).not.toHaveBeenCalled();
+  });
+
+  it('should not spend a hash on a duplicate email', async () => {
+    userRepositoryRead.findUserByEmail.mockResolvedValue(A_USER);
+
+    await expect(userService.createUser(NEW_USER)).rejects.toThrow(
+      ConflictError,
+    );
+    expect(passwordHasher.hash).not.toHaveBeenCalled();
+  });
+
+  it('should propagate a ConflictError raised by the repository (concurrent duplicate)', async () => {
+    userRepositoryRead.findUserByEmail.mockResolvedValue(null);
+    userRepositoryWrite.createUser.mockRejectedValue(
+      new ConflictError('A user with this email already exists'),
+    );
+
+    await expect(userService.createUser(NEW_USER)).rejects.toThrow(
+      ConflictError,
+    );
   });
 });
 
@@ -80,6 +149,16 @@ describe('When we get a user by email', () => {
     );
   });
 
+  it('should normalize the email before searching', async () => {
+    userRepositoryRead.findUserByEmail.mockResolvedValue(A_USER);
+
+    await userService.getUserByEmail('  WhiteBeard@Email.COM ');
+
+    expect(userRepositoryRead.findUserByEmail).toHaveBeenCalledWith(
+      'whitebeard@email.com',
+    );
+  });
+
   it('should throw NotFoundError when the user does not exist', async () => {
     userRepositoryRead.findUserByEmail.mockResolvedValue(null);
 
@@ -103,6 +182,45 @@ describe('When we update a user', () => {
     expect(userRepositoryWrite.updateUserById).toHaveBeenCalledWith(A_USER.id, {
       name: 'Edward Newgate',
     });
+  });
+
+  it('should normalize the email when it is being updated', async () => {
+    userRepositoryWrite.updateUserById.mockResolvedValue(A_USER);
+
+    await userService.updateUserById({
+      id: A_USER.id,
+      userData: { email: '  New@Email.COM ' },
+    });
+
+    const [, userDataArg] = userRepositoryWrite.updateUserById.mock.calls[0];
+    expect(userDataArg.email).toBe('new@email.com');
+  });
+
+  it('should update only the name without requiring or sending an email', async () => {
+    userRepositoryWrite.updateUserById.mockResolvedValue(A_USER);
+
+    await expect(
+      userService.updateUserById({
+        id: A_USER.id,
+        userData: { name: 'Edward Newgate' },
+      }),
+    ).resolves.toEqual(A_USER);
+
+    const [, userDataArg] = userRepositoryWrite.updateUserById.mock.calls[0];
+    expect(userDataArg.name).toBe('Edward Newgate');
+    expect(userDataArg.email).toBeUndefined();
+  });
+
+  it('should return what the repository returned, unchanged', async () => {
+    const storedUser = { ...A_USER, name: 'Edward Newgate' };
+    userRepositoryWrite.updateUserById.mockResolvedValue(storedUser);
+
+    const result = await userService.updateUserById({
+      id: A_USER.id,
+      userData: { name: 'Edward Newgate' },
+    });
+
+    expect(result).toBe(storedUser);
   });
 
   it('should throw NotFoundError when the user does not exist', async () => {

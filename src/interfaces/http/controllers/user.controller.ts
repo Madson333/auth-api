@@ -68,6 +68,7 @@ export class UserController implements IController {
     try {
       const newUser = await this.userService.createUser({
         id,
+        password: req.body.password,
         name,
         email,
         createdAt: createdAt ? new Date(createdAt) : new Date(),

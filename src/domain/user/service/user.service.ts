@@ -11,6 +11,8 @@ import { ConflictError } from '../../errors/conflict.error';
 import { NotFoundError } from '../../errors/not-found.error';
 import { IPagination } from '../../common/pagination.interface';
 import { User } from '../user.entity';
+import { formatEmail } from '../user.email';
+import { IPasswordHasher } from '../../common/password-hasher.interface';
 
 const DEFAULT_LIST_LIMIT = 20;
 const DEFAULT_LIST_OFFSET = 0;
@@ -18,10 +20,16 @@ const DEFAULT_LIST_OFFSET = 0;
 export class UserService implements IUserService {
   private userRepositoryRead: IUserRepositoryRead;
   private userRepositoryWrite: IUserRepositoryWrite;
+  private passwordHasher: IPasswordHasher;
 
-  constructor({ userRepositoryRead, userRepositoryWrite }: IParamsUserService) {
+  constructor({
+    userRepositoryRead,
+    userRepositoryWrite,
+    passwordHasher,
+  }: IParamsUserService) {
     this.userRepositoryRead = userRepositoryRead;
     this.userRepositoryWrite = userRepositoryWrite;
+    this.passwordHasher = passwordHasher;
   }
 
   /**
@@ -31,20 +39,24 @@ export class UserService implements IUserService {
    * @throws ConflictError when a user with the same email already exists
    */
   async createUser(params: IParamsCreateUser): Promise<IUser> {
-    const existingUser = await this.userRepositoryRead.findUserByEmail(
-      params.email,
-    );
+    const formattedEmail = formatEmail(params.email);
+
+    const existingUser =
+      await this.userRepositoryRead.findUserByEmail(formattedEmail);
     if (existingUser) {
       throw new ConflictError('A user with this email already exists');
     }
 
+    const hashedPassword = await this.passwordHasher.hash(params.password);
+
     const user = new User(
       params.id,
       params.name,
-      params.email,
+      formattedEmail,
       params.createdAt,
     );
-    return this.userRepositoryWrite.createUser(user);
+
+    return this.userRepositoryWrite.createUser(user, hashedPassword);
   }
 
   /**
@@ -68,10 +80,12 @@ export class UserService implements IUserService {
    * @throws NotFoundError when the user does not exist
    */
   async getUserByEmail(email: string): Promise<IUser> {
-    const user = await this.userRepositoryRead.findUserByEmail(email);
+    const formattedEmail = formatEmail(email);
+    const user = await this.userRepositoryRead.findUserByEmail(formattedEmail);
     if (!user) {
       throw new NotFoundError('User not found');
     }
+
     return user;
   }
 
@@ -84,11 +98,17 @@ export class UserService implements IUserService {
   async updateUserById(params: IParamsUpdateUser): Promise<IUser> {
     const updatedUser = await this.userRepositoryWrite.updateUserById(
       params.id,
-      params.userData,
+      {
+        ...params.userData,
+        email: params.userData.email
+          ? formatEmail(params.userData.email)
+          : undefined,
+      },
     );
     if (!updatedUser) {
       throw new NotFoundError('User not found');
     }
+
     return updatedUser;
   }
 

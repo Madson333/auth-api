@@ -11,7 +11,35 @@ function requireEnv(name: string): string {
   return value;
 }
 
+function intEnv(
+  name: string,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  const value = process.env[name];
+  if (!value) {
+    return fallback;
+  }
+
+  const intValue = parseInt(value, 10);
+
+  if (intValue.toString() !== value) {
+    throw new Error(`Environment variable ${name} must be an integer`);
+  }
+  if (isNaN(intValue)) {
+    throw new Error(`Environment variable ${name} must be an integer`);
+  }
+  if (intValue < min || intValue > max) {
+    throw new Error(
+      `Environment variable ${name} must be between ${min} and ${max}`,
+    );
+  }
+  return intValue;
+}
+
 export const env = {
-  port: Number(process.env.PORT) || 3000,
+  port: intEnv('PORT', 3000, 1, 65535),
   databaseUri: requireEnv('DATABASE_URI'),
+  bcryptCost: intEnv('BCRYPT_COST', 12, 4, 31),
 };

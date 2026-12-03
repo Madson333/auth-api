@@ -131,3 +131,6 @@ dist
 
 # Study notes (private, not versioned)
 .claude
+
+.DS_Store
+  

@@ -4,6 +4,8 @@ import { app } from '../../../jest/setup-integration-tests';
 import { Muser } from '../../infrastructure/db/mongo/models/user.model';
 import { IUser } from '../../domain/user/interfaces/user.interface';
 
+const SEED_PASSWORD_HASH = '$2b$04$seeded-hash-for-tests';
+
 let existingUser: IUser;
 
 beforeEach(async () => {
@@ -13,7 +15,12 @@ beforeEach(async () => {
     name: 'Whitebeard',
     createdAt: new Date(),
   };
-  await Muser.create(existingUser);
+  // Test files share one database; the list assertions need a known state,
+  // otherwise users created by other files push this one past the page limit.
+  await Muser.deleteMany({});
+  // Seeded straight into the database (the service is not involved), so
+  // any string satisfies the required hash.
+  await Muser.create({ ...existingUser, passwordHash: SEED_PASSWORD_HASH });
 });
 
 describe('When we get a user by ID', () => {
@@ -30,6 +37,13 @@ describe('When we get a user by ID', () => {
     });
     expect(body._id).toBeUndefined();
     expect(body.__v).toBeUndefined();
+  });
+
+  it('should never return the password hash', async () => {
+    const { body } = await supertest(app.app).get(`/users/${existingUser.id}`);
+
+    expect(body).not.toHaveProperty('passwordHash');
+    expect(JSON.stringify(body)).not.toContain(SEED_PASSWORD_HASH);
   });
 });
 
@@ -55,6 +69,15 @@ describe('When we list users', () => {
         expect.objectContaining({ id: existingUser.id }),
       ]),
     );
+  });
+
+  it('should never return the password hash of any listed user', async () => {
+    const { body } = await supertest(app.app).get('/users');
+
+    expect(body.length).toBeGreaterThan(0);
+    body.forEach((user: Record<string, unknown>) => {
+      expect(user).not.toHaveProperty('passwordHash');
+    });
   });
 
   it('should respect the limit query parameter', async () => {

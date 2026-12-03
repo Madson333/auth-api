@@ -172,6 +172,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict - A user with this email already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '500':
           description: Server error
           content:
@@ -215,6 +221,7 @@ components:
   schemas:
     User:
       type: object
+      additionalProperties: false
       properties:
         id:
           type: string
@@ -232,10 +239,12 @@ components:
           description: The date and time the user was created
     NewUser:
       type: object
+      additionalProperties: false
       required:
         - id
         - name
         - email
+        - password
       properties:
         id:
           type: string
@@ -247,12 +256,18 @@ components:
           type: string
           format: email
           description: The user's email address
+        password:
+          type: string
+          minLength: 8
+          maxLength: 72
+          description: Plain-text password, hashed with bcrypt before storage. Max 72 because bcrypt ignores anything beyond 72 bytes.
         createdAt:
           type: string
           format: date-time
           description: The creation timestamp (optional)
     UpdateUser:
       type: object
+      additionalProperties: false
       properties:
         name:
           type: string

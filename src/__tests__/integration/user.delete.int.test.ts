@@ -4,6 +4,8 @@ import { app } from '../../../jest/setup-integration-tests';
 import { Muser } from '../../infrastructure/db/mongo/models/user.model';
 import { IUser } from '../../domain/user/interfaces/user.interface';
 
+const SEED_PASSWORD_HASH = '$2b$04$seeded-hash-for-tests';
+
 let existingUser: IUser;
 
 beforeEach(async () => {
@@ -13,7 +15,9 @@ beforeEach(async () => {
     name: 'Whitebeard',
     createdAt: new Date(),
   };
-  await Muser.create(existingUser);
+  // Seeded straight into the database (the service is not involved), so
+  // any string satisfies the required hash.
+  await Muser.create({ ...existingUser, passwordHash: SEED_PASSWORD_HASH });
 });
 
 describe('When we delete an existing user', () => {

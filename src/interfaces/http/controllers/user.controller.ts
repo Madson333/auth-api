@@ -64,11 +64,11 @@ export class UserController implements IController {
     res: Response,
     next: NextFunction,
   ): Promise<void> => {
-    const { id, name, email, createdAt } = req.body;
+    const { id, name, email, createdAt, password } = req.body;
     try {
       const newUser = await this.userService.createUser({
         id,
-        password: req.body.password,
+        password,
         name,
         email,
         createdAt: createdAt ? new Date(createdAt) : new Date(),

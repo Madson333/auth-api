@@ -21,6 +21,8 @@ servers:
 tags:
   - name: Users
     description: User management operations
+  - name: Auth
+    description: Account registration and authentication
 
 paths:
   /users:
@@ -63,21 +65,23 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+
+  /auth/register:
     post:
       tags:
-        - Users
-      summary: Create a new user
-      operationId: createUser
-      description: Add a new user to the database.
+        - Auth
+      summary: Register a new account
+      operationId: register
+      description: Public self sign-up. The server generates the user id and createdAt; the password is stored only as a bcrypt hash.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/NewUser'
+              $ref: '#/components/schemas/RegisterRequest'
       responses:
         '201':
-          description: User created successfully
+          description: Account created successfully
           content:
             application/json:
               schema:
@@ -237,18 +241,14 @@ components:
           type: string
           format: date-time
           description: The date and time the user was created
-    NewUser:
+    RegisterRequest:
       type: object
       additionalProperties: false
       required:
-        - id
         - name
         - email
         - password
       properties:
-        id:
-          type: string
-          description: The unique identifier for the user
         name:
           type: string
           description: The user's name
@@ -261,10 +261,6 @@ components:
           minLength: 8
           maxLength: 72
           description: Plain-text password, hashed with bcrypt before storage. Max 72 because bcrypt ignores anything beyond 72 bytes.
-        createdAt:
-          type: string
-          format: date-time
-          description: The creation timestamp (optional)
     UpdateUser:
       type: object
       additionalProperties: false

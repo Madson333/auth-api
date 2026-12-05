@@ -15,7 +15,6 @@ export class UserController implements IController {
   initRoutes() {
     this.router.get('/users', this.getUsers);
     this.router.get('/users/:id', this.getUserById);
-    this.router.post('/users', this.createUser);
     this.router.put('/users/:id', this.updateUser);
     this.router.delete('/users/:id', this.deleteUser);
   }
@@ -51,29 +50,6 @@ export class UserController implements IController {
     try {
       const user = await this.userService.getUserById(req.params.id);
       res.status(200).json(user);
-    } catch (error) {
-      next(error);
-    }
-  };
-
-  /**
-   * Create a new user
-   */
-  createUser = async (
-    req: Request,
-    res: Response,
-    next: NextFunction,
-  ): Promise<void> => {
-    const { id, name, email, createdAt, password } = req.body;
-    try {
-      const newUser = await this.userService.createUser({
-        id,
-        password,
-        name,
-        email,
-        createdAt: createdAt ? new Date(createdAt) : new Date(),
-      });
-      res.status(201).json(newUser);
     } catch (error) {
       next(error);
     }

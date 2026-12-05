@@ -13,6 +13,7 @@ import { IPagination } from '../../common/pagination.interface';
 import { User } from '../user.entity';
 import { formatEmail } from '../user.email';
 import { IPasswordHasher } from '../../common/password-hasher.interface';
+import { randomUUID } from 'node:crypto';
 
 const DEFAULT_LIST_LIMIT = 20;
 const DEFAULT_LIST_OFFSET = 0;
@@ -49,12 +50,10 @@ export class UserService implements IUserService {
 
     const hashedPassword = await this.passwordHasher.hash(params.password);
 
-    const user = new User(
-      params.id,
-      params.name,
-      formattedEmail,
-      params.createdAt,
-    );
+    const id = randomUUID();
+    const createdAt = new Date();
+
+    const user = new User(id, params.name, formattedEmail, createdAt);
 
     return this.userRepositoryWrite.createUser(user, hashedPassword);
   }

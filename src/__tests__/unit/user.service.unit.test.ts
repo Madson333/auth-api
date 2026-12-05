@@ -19,7 +19,15 @@ const PLAIN_PASSWORD = 'secret123';
 // Deterministic fake: lets the tests assert exactly what reached the repository.
 const FAKE_HASH_PREFIX = 'hashed:';
 
-const NEW_USER: IParamsCreateUser = { ...A_USER, password: PLAIN_PASSWORD };
+// The client only sends these three fields; id and createdAt are server-generated.
+const NEW_USER: IParamsCreateUser = {
+  name: A_USER.name,
+  email: A_USER.email,
+  password: PLAIN_PASSWORD,
+};
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 let userRepositoryRead: jest.Mocked<IUserRepositoryRead>;
 let userRepositoryWrite: jest.Mocked<IUserRepositoryWrite>;
@@ -57,9 +65,44 @@ describe('When we create a user', () => {
 
     expect(createdUser).toEqual(A_USER);
     expect(userRepositoryWrite.createUser).toHaveBeenCalledWith(
-      A_USER,
+      expect.objectContaining({ name: A_USER.name, email: A_USER.email }),
       `${FAKE_HASH_PREFIX}${PLAIN_PASSWORD}`,
     );
+  });
+
+  it('should generate the id on the server as a UUID', async () => {
+    userRepositoryRead.findUserByEmail.mockResolvedValue(null);
+    userRepositoryWrite.createUser.mockResolvedValue(A_USER);
+
+    await userService.createUser(NEW_USER);
+
+    const [userArg] = userRepositoryWrite.createUser.mock.calls[0];
+    expect(userArg.id).toMatch(UUID_REGEX);
+  });
+
+  it('should generate a different id for each user', async () => {
+    userRepositoryRead.findUserByEmail.mockResolvedValue(null);
+    userRepositoryWrite.createUser.mockResolvedValue(A_USER);
+
+    await userService.createUser(NEW_USER);
+    await userService.createUser({ ...NEW_USER, email: 'other@email.com' });
+
+    const [[firstUser], [secondUser]] =
+      userRepositoryWrite.createUser.mock.calls;
+    expect(firstUser.id).not.toBe(secondUser.id);
+  });
+
+  it('should set createdAt on the server to the current time', async () => {
+    userRepositoryRead.findUserByEmail.mockResolvedValue(null);
+    userRepositoryWrite.createUser.mockResolvedValue(A_USER);
+    const before = Date.now();
+
+    await userService.createUser(NEW_USER);
+
+    const [userArg] = userRepositoryWrite.createUser.mock.calls[0];
+    expect(userArg.createdAt).toBeInstanceOf(Date);
+    expect(userArg.createdAt.getTime()).toBeGreaterThanOrEqual(before);
+    expect(userArg.createdAt.getTime()).toBeLessThanOrEqual(Date.now());
   });
 
   it('should hash the password and never send the plain password to the repository', async () => {

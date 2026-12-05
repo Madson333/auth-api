@@ -5,11 +5,9 @@ import { IUserRepositoryWrite } from '../repository/user.repository.write';
 import { IUser } from './user.interface';
 
 export interface IParamsCreateUser {
-  id: string;
   name: string;
   email: string;
   password: string;
-  createdAt: Date;
 }
 
 export interface IParamsUpdateUser {

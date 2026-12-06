@@ -27,9 +27,6 @@ function intEnv(
   if (intValue.toString() !== value) {
     throw new Error(`Environment variable ${name} must be an integer`);
   }
-  if (isNaN(intValue)) {
-    throw new Error(`Environment variable ${name} must be an integer`);
-  }
   if (intValue < min || intValue > max) {
     throw new Error(
       `Environment variable ${name} must be between ${min} and ${max}`,
@@ -38,8 +35,20 @@ function intEnv(
   return intValue;
 }
 
+function secretEnv(name: string, minLength: number): string {
+  const value = requireEnv(name);
+  if (value.length < minLength) {
+    throw new Error(
+      `Environment variable ${name} must be at least ${minLength} characters long`,
+    );
+  }
+  return value;
+}
+
 export const env = {
   port: intEnv('PORT', 3000, 1, 65535),
   databaseUri: requireEnv('DATABASE_URI'),
   bcryptCost: intEnv('BCRYPT_COST', 12, 4, 31),
+  jwtSecret: secretEnv('JWT_SECRET', 32),
+  jwtExpiresInSeconds: intEnv('JWT_EXPIRES_IN_SECONDS', 900, 60, 3600),
 };

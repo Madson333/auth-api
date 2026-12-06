@@ -85,6 +85,104 @@ describe('When we load the environment configuration', () => {
     );
   });
 
+  describe('When we read JWT_SECRET', () => {
+    const loadEnvWithSecret = (secret: string | undefined) => {
+      process.env = {
+        ...ORIGINAL_ENV,
+        DATABASE_URI: 'mongodb://localhost/test',
+      };
+      if (secret === undefined) {
+        delete process.env.JWT_SECRET;
+      } else {
+        process.env.JWT_SECRET = secret;
+      }
+      let loaded: { jwtSecret: string } | undefined;
+      jest.isolateModules(() => {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        loaded = require('../../infrastructure/config/env').env;
+      });
+      return loaded;
+    };
+
+    it('should throw when JWT_SECRET is not set', () => {
+      expect(() => loadEnvWithSecret(undefined)).toThrow(
+        'Missing required environment variable: JWT_SECRET',
+      );
+    });
+
+    it('should throw when JWT_SECRET is empty', () => {
+      expect(() => loadEnvWithSecret('')).toThrow(/JWT_SECRET/);
+    });
+
+    it('should throw when JWT_SECRET is shorter than 32 characters', () => {
+      expect(() => loadEnvWithSecret('a'.repeat(31))).toThrow(/JWT_SECRET/);
+    });
+
+    it('should accept a JWT_SECRET with exactly 32 characters', () => {
+      const secret = 'a'.repeat(32);
+
+      expect(loadEnvWithSecret(secret)?.jwtSecret).toBe(secret);
+    });
+
+    it('should never include the secret value in the error message', () => {
+      const shortSecret = 'leaked-secret-value';
+
+      expect(() => loadEnvWithSecret(shortSecret)).toThrow(
+        expect.objectContaining({
+          message: expect.not.stringContaining(shortSecret),
+        }),
+      );
+    });
+  });
+
+  describe('When we read JWT_EXPIRES_IN_SECONDS', () => {
+    const loadEnvWithExpiresIn = (expiresIn: string | undefined) => {
+      process.env = {
+        ...ORIGINAL_ENV,
+        DATABASE_URI: 'mongodb://localhost/test',
+        JWT_SECRET: 'a'.repeat(32),
+      };
+      if (expiresIn === undefined) {
+        delete process.env.JWT_EXPIRES_IN_SECONDS;
+      } else {
+        process.env.JWT_EXPIRES_IN_SECONDS = expiresIn;
+      }
+      let loaded: { jwtExpiresInSeconds: number } | undefined;
+      jest.isolateModules(() => {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        loaded = require('../../infrastructure/config/env').env;
+      });
+      return loaded;
+    };
+
+    it('should fall back to 900 seconds (15 minutes) when it is not set', () => {
+      expect(loadEnvWithExpiresIn(undefined)?.jwtExpiresInSeconds).toBe(900);
+    });
+
+    it('should accept the range limits 60 and 3600', () => {
+      expect(loadEnvWithExpiresIn('60')?.jwtExpiresInSeconds).toBe(60);
+      expect(loadEnvWithExpiresIn('3600')?.jwtExpiresInSeconds).toBe(3600);
+    });
+
+    it.each(['59', '3601'])(
+      'should throw when JWT_EXPIRES_IN_SECONDS is out of range (%p)',
+      (expiresIn) => {
+        expect(() => loadEnvWithExpiresIn(expiresIn)).toThrow(
+          /JWT_EXPIRES_IN_SECONDS/,
+        );
+      },
+    );
+
+    it.each(['15m', '900.5', 'abc'])(
+      'should throw when JWT_EXPIRES_IN_SECONDS is not an integer (%p)',
+      (expiresIn) => {
+        expect(() => loadEnvWithExpiresIn(expiresIn)).toThrow(
+          /JWT_EXPIRES_IN_SECONDS/,
+        );
+      },
+    );
+  });
+
   it('should throw naming the missing required variable', () => {
     process.env = { ...ORIGINAL_ENV };
     delete process.env.DATABASE_URI;

@@ -14,6 +14,7 @@ import { User } from '../user.entity';
 import { formatEmail } from '../user.email';
 import { IPasswordHasher } from '../../common/password-hasher.interface';
 import { randomUUID } from 'node:crypto';
+import { EUserRole } from '../enums/user.role.enum';
 
 const DEFAULT_LIST_LIMIT = 20;
 const DEFAULT_LIST_OFFSET = 0;
@@ -57,7 +58,15 @@ export class UserService implements IUserService {
     const id = randomUUID();
     const createdAt = new Date();
 
-    const user = new User(id, params.name, formattedEmail, createdAt);
+    // Self sign-up always creates a regular user; the role is never taken
+    // from the request (admins are promoted outside the public API).
+    const user = new User(
+      id,
+      params.name,
+      formattedEmail,
+      EUserRole.USER,
+      createdAt,
+    );
 
     return this.userRepositoryWrite.createUser(user, hashedPassword);
   }

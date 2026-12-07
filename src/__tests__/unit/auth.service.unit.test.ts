@@ -4,6 +4,7 @@ import { IUser } from '../../domain/user/interfaces/user.interface';
 import { ConflictError } from '../../domain/errors/conflict.error';
 import { UnauthorizedError } from '../../domain/errors/unauthorized.error';
 import { ITokenService } from '../../domain/auth/interfaces/token.service.interface';
+import { EUserRole } from '../../domain/user/enums/user.role.enum';
 
 const REGISTER_PARAMS = {
   name: 'Whitebeard',
@@ -15,6 +16,7 @@ const CREATED_USER: IUser = {
   id: '3f0c2f8e-1d2b-4c5a-9e7f-0a1b2c3d4e5f',
   name: 'Whitebeard',
   email: 'whitebeard@email.com',
+  role: EUserRole.USER,
   createdAt: new Date('2026-01-01T00:00:00.000Z'),
 };
 
@@ -42,6 +44,7 @@ beforeEach(() => {
   };
   tokenService = {
     sign: jest.fn().mockResolvedValue(SIGNED_TOKEN),
+    verify: jest.fn(),
     expiresInSeconds: EXPIRES_IN_SECONDS,
   };
   authService = new AuthService({ userService, tokenService });
@@ -99,12 +102,29 @@ describe('When we log in', () => {
     );
   });
 
-  it('should sign a token whose subject is the user id, and nothing else', async () => {
+  it('should sign a token with only the user id (sub) and role', async () => {
     userService.verifyCredentials.mockResolvedValue(CREATED_USER);
 
     await authService.login(LOGIN_PARAMS);
 
-    expect(tokenService.sign).toHaveBeenCalledWith({ sub: CREATED_USER.id });
+    expect(tokenService.sign).toHaveBeenCalledWith({
+      sub: CREATED_USER.id,
+      role: EUserRole.USER,
+    });
+  });
+
+  it('should put the admin role in the token of an admin', async () => {
+    userService.verifyCredentials.mockResolvedValue({
+      ...CREATED_USER,
+      role: EUserRole.ADMIN,
+    });
+
+    await authService.login(LOGIN_PARAMS);
+
+    expect(tokenService.sign).toHaveBeenCalledWith({
+      sub: CREATED_USER.id,
+      role: EUserRole.ADMIN,
+    });
   });
 
   it('should return the token as a Bearer token with its lifetime', async () => {

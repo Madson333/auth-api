@@ -1,5 +1,6 @@
 import mongoose, { Types } from 'mongoose';
 import { IUser } from '../../../../domain/user/interfaces/user.interface';
+import { EUserRole } from '../../../../domain/user/enums/user.role.enum';
 
 /**
  * Persistence shape of the user document: the domain interface plus the
@@ -36,6 +37,12 @@ export const userSchema = new mongoose.Schema<IMUser>({
       /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
       'Please provide a valid email address',
     ],
+  },
+  role: {
+    type: String,
+    enum: Object.values(EUserRole),
+    required: true,
+    default: EUserRole.USER,
   },
   createdAt: {
     type: Date,

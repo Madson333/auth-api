@@ -46,7 +46,10 @@ export class AuthService implements IAuthService {
       throw new UnauthorizedError(INVALID_CREDENTIALS_MESSAGE);
     }
 
-    const accessToken = await this.tokenService.sign({ sub: user.id });
+    const accessToken = await this.tokenService.sign({
+      sub: user.id,
+      role: user.role,
+    });
     return {
       accessToken,
       tokenType: 'Bearer',

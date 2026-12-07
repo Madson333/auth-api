@@ -42,9 +42,9 @@ export class UserRepositoryRead implements IUserRepositoryRead {
       return null;
     }
 
-    const { id, name, createdAt, passwordHash } = found;
+    const { id, name, role, createdAt, passwordHash } = found;
     return {
-      user: { id, name, email: found.email, createdAt },
+      user: { id, name, email: found.email, role, createdAt },
       passwordHash,
     };
   }

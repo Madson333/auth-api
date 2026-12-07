@@ -48,11 +48,12 @@ describe('When we log in with valid credentials', () => {
     expect(payload.sub).toBe(userId);
   });
 
-  it('should not put the email or anything besides sub/iat/exp in the token', async () => {
+  it('should put only sub, role, iat and exp in the token (no email)', async () => {
     const { body } = await login({ email, password: PASSWORD });
 
     const payload = jwt.decode(body.accessToken) as jwt.JwtPayload;
-    expect(Object.keys(payload).sort()).toEqual(['exp', 'iat', 'sub']);
+    expect(Object.keys(payload).sort()).toEqual(['exp', 'iat', 'role', 'sub']);
+    expect(payload.role).toBe('user');
     expect(JSON.stringify(payload)).not.toContain(email);
   });
 
@@ -152,6 +153,7 @@ describe('When we read credentials from the repository', () => {
       id: userId,
       name: 'Whitebeard',
       email,
+      role: 'user',
       createdAt: expect.any(Date),
     });
   });

@@ -6,11 +6,13 @@ import { ConflictError } from '../../domain/errors/conflict.error';
 import { NotFoundError } from '../../domain/errors/not-found.error';
 import { IPasswordHasher } from '../../domain/common/password-hasher.interface';
 import { IParamsCreateUser } from '../../domain/user/interfaces/user.service.interface';
+import { EUserRole } from '../../domain/user/enums/user.role.enum';
 
 const A_USER: IUser = {
   id: 'user-1',
   name: 'Whitebeard',
   email: 'whitebeard@email.com',
+  role: EUserRole.USER,
   createdAt: new Date('2026-01-01T00:00:00.000Z'),
 };
 
@@ -107,6 +109,29 @@ describe('When we create a user', () => {
     expect(userArg.createdAt).toBeInstanceOf(Date);
     expect(userArg.createdAt.getTime()).toBeGreaterThanOrEqual(before);
     expect(userArg.createdAt.getTime()).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('should always create the account with the user role', async () => {
+    userRepositoryRead.findUserByEmail.mockResolvedValue(null);
+    userRepositoryWrite.createUser.mockResolvedValue(A_USER);
+
+    await userService.createUser(NEW_USER);
+
+    const [userArg] = userRepositoryWrite.createUser.mock.calls[0];
+    expect(userArg.role).toBe(EUserRole.USER);
+  });
+
+  it('should ignore a role smuggled into the params (it is never read from the request)', async () => {
+    userRepositoryRead.findUserByEmail.mockResolvedValue(null);
+    userRepositoryWrite.createUser.mockResolvedValue(A_USER);
+
+    await userService.createUser({
+      ...NEW_USER,
+      role: EUserRole.ADMIN,
+    } as IParamsCreateUser);
+
+    const [userArg] = userRepositoryWrite.createUser.mock.calls[0];
+    expect(userArg.role).toBe(EUserRole.USER);
   });
 
   it('should hash the password and never send the plain password to the repository', async () => {

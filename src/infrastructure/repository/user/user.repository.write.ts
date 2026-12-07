@@ -37,6 +37,7 @@ export class UserRepositoryWrite implements IUserRepositoryWrite {
         id: createdUser.id,
         name: createdUser.name,
         email: createdUser.email,
+        role: createdUser.role,
         createdAt: createdUser.createdAt,
       };
     } catch (error) {

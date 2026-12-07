@@ -38,6 +38,11 @@ class ThrowingController implements IController {
   }
 }
 
+// The contract declares bearerAuth on /users, and the OpenAPI validator
+// rejects requests without the header before any route runs. The fake
+// controller does not verify the token, so any value passes.
+const ANY_BEARER = 'Bearer any-token';
+
 const passthroughMiddleware: RequestHandler = (req, res, next) => next();
 
 const app = new Server({
@@ -59,7 +64,9 @@ describe('When we check the health endpoint', () => {
 
 describe('When an unexpected error reaches the central handler', () => {
   it('should respond 500 with the contract error shape', async () => {
-    const { statusCode, body } = await supertest(app.app).get('/users');
+    const { statusCode, body } = await supertest(app.app)
+      .get('/users')
+      .set('Authorization', ANY_BEARER);
 
     expect(statusCode).toBe(500);
     expect(body).toMatchObject({
@@ -71,7 +78,9 @@ describe('When an unexpected error reaches the central handler', () => {
 
 describe('When a response violates the contract', () => {
   it('should log and respond 500 through the central handler', async () => {
-    const { statusCode, body } = await supertest(app.app).get('/users/any-id');
+    const { statusCode, body } = await supertest(app.app)
+      .get('/users/any-id')
+      .set('Authorization', ANY_BEARER);
 
     expect(statusCode).toBe(500);
     expect(body).toMatchObject({ status: 500 });
@@ -117,5 +126,14 @@ describe('When we start listening', () => {
     expect(httpServer.listening).toBe(true);
 
     await new Promise((resolve) => httpServer.close(resolve));
+  });
+});
+
+describe('When a protected route is called without the Authorization header', () => {
+  it('should be rejected with 401 by the OpenAPI validator before the route runs', async () => {
+    const { statusCode, body } = await supertest(app.app).get('/users');
+
+    expect(statusCode).toBe(401);
+    expect(body).toMatchObject({ status: 401 });
   });
 });

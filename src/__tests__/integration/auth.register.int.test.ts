@@ -2,6 +2,8 @@ import mongoose from 'mongoose';
 import supertest from 'supertest';
 import { app } from '../../../jest/setup-integration-tests';
 import { Muser } from '../../infrastructure/db/mongo/models/user.model';
+import { EUserRole } from '../../domain/user/enums/user.role.enum';
+import { as, bearerFor } from './helpers/auth.helper';
 
 interface IRegisterBody {
   name: string;
@@ -39,10 +41,12 @@ describe('When we register a valid account', () => {
       'email',
       'id',
       'name',
+      'role',
     ]);
     expect(body).toMatchObject({
       name: registerBody.name,
       email: registerBody.email,
+      role: 'user',
     });
   });
 
@@ -85,9 +89,9 @@ describe('When we register a valid account', () => {
   it('should be retrievable through GET /users/:id without the hash', async () => {
     const { body: created } = await register(registerBody);
 
-    const { body, statusCode } = await supertest(app.app).get(
-      `/users/${created.id}`,
-    );
+    const { body, statusCode } = await as(
+      await bearerFor(created.id, EUserRole.USER),
+    ).get(`/users/${created.id}`);
 
     expect(statusCode).toBe(200);
     expect(body).toEqual(created);

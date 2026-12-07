@@ -39,6 +39,7 @@ beforeEach(() => {
     findUserById: jest.fn(),
     findUserByEmail: jest.fn(),
     listUsers: jest.fn(),
+    findCredentialsByEmail: jest.fn(),
   };
   userRepositoryWrite = {
     createUser: jest.fn(),
@@ -47,7 +48,10 @@ beforeEach(() => {
   };
   passwordHasher = {
     hash: jest.fn(async (plain: string) => `${FAKE_HASH_PREFIX}${plain}`),
-    compare: jest.fn(),
+    compare: jest.fn(
+      async (plain: string, hash: string) =>
+        hash === `${FAKE_HASH_PREFIX}${plain}`,
+    ),
   };
   userService = new UserService({
     userRepositoryRead,
@@ -316,5 +320,100 @@ describe('When we list users', () => {
       {},
       { limit: 5, offset: 10 },
     );
+  });
+});
+
+describe('When we verify credentials', () => {
+  const STORED_HASH = `${FAKE_HASH_PREFIX}${PLAIN_PASSWORD}`;
+
+  it('should normalize the email before looking the user up', async () => {
+    userRepositoryRead.findCredentialsByEmail.mockResolvedValue(null);
+
+    await userService.verifyCredentials('  WhiteBeard@Email.COM ', 'x');
+
+    expect(userRepositoryRead.findCredentialsByEmail).toHaveBeenCalledWith(
+      'whitebeard@email.com',
+    );
+  });
+
+  it('should return the user when the password matches', async () => {
+    userRepositoryRead.findCredentialsByEmail.mockResolvedValue({
+      user: A_USER,
+      passwordHash: STORED_HASH,
+    });
+
+    const result = await userService.verifyCredentials(
+      A_USER.email,
+      PLAIN_PASSWORD,
+    );
+
+    expect(result).toEqual(A_USER);
+    expect(passwordHasher.compare).toHaveBeenCalledWith(
+      PLAIN_PASSWORD,
+      STORED_HASH,
+    );
+  });
+
+  it('should never return the password hash', async () => {
+    userRepositoryRead.findCredentialsByEmail.mockResolvedValue({
+      user: A_USER,
+      passwordHash: STORED_HASH,
+    });
+
+    const result = await userService.verifyCredentials(
+      A_USER.email,
+      PLAIN_PASSWORD,
+    );
+
+    expect(result).not.toHaveProperty('passwordHash');
+    expect(JSON.stringify(result)).not.toContain(STORED_HASH);
+  });
+
+  it('should return null when the password is wrong', async () => {
+    userRepositoryRead.findCredentialsByEmail.mockResolvedValue({
+      user: A_USER,
+      passwordHash: STORED_HASH,
+    });
+
+    const result = await userService.verifyCredentials(
+      A_USER.email,
+      'wrong-password',
+    );
+
+    expect(result).toBeNull();
+  });
+
+  it('should return null when the email is unknown', async () => {
+    userRepositoryRead.findCredentialsByEmail.mockResolvedValue(null);
+
+    const result = await userService.verifyCredentials(
+      'nobody@email.com',
+      PLAIN_PASSWORD,
+    );
+
+    expect(result).toBeNull();
+  });
+
+  it('should still run a password comparison when the email is unknown (same timing)', async () => {
+    userRepositoryRead.findCredentialsByEmail.mockResolvedValue(null);
+
+    await userService.verifyCredentials('nobody@email.com', PLAIN_PASSWORD);
+
+    expect(passwordHasher.compare).toHaveBeenCalledTimes(1);
+    const [plainArg, hashArg] = passwordHasher.compare.mock.calls[0];
+    expect(plainArg).toBe(PLAIN_PASSWORD);
+    expect(hashArg).toEqual(expect.stringMatching(/^hashed:/));
+  });
+
+  it('should compute the dummy hash only once, even for concurrent calls', async () => {
+    userRepositoryRead.findCredentialsByEmail.mockResolvedValue(null);
+
+    await Promise.all([
+      userService.verifyCredentials('a@email.com', 'x'),
+      userService.verifyCredentials('b@email.com', 'y'),
+      userService.verifyCredentials('c@email.com', 'z'),
+    ]);
+
+    expect(passwordHasher.hash).toHaveBeenCalledTimes(1);
   });
 });

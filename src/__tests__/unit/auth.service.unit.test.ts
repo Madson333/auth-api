@@ -2,6 +2,8 @@ import { AuthService } from '../../domain/auth/service/auth.service';
 import { IUserService } from '../../domain/user/interfaces/user.service.interface';
 import { IUser } from '../../domain/user/interfaces/user.interface';
 import { ConflictError } from '../../domain/errors/conflict.error';
+import { UnauthorizedError } from '../../domain/errors/unauthorized.error';
+import { ITokenService } from '../../domain/auth/interfaces/token.service.interface';
 
 const REGISTER_PARAMS = {
   name: 'Whitebeard',
@@ -16,7 +18,16 @@ const CREATED_USER: IUser = {
   createdAt: new Date('2026-01-01T00:00:00.000Z'),
 };
 
+const LOGIN_PARAMS = {
+  email: 'whitebeard@email.com',
+  password: 'secret123',
+};
+
+const SIGNED_TOKEN = 'signed.jwt.token';
+const EXPIRES_IN_SECONDS = 900;
+
 let userService: jest.Mocked<IUserService>;
+let tokenService: jest.Mocked<ITokenService>;
 let authService: AuthService;
 
 beforeEach(() => {
@@ -27,8 +38,13 @@ beforeEach(() => {
     updateUserById: jest.fn(),
     deleteUserById: jest.fn(),
     listUsers: jest.fn(),
+    verifyCredentials: jest.fn(),
   };
-  authService = new AuthService({ userService });
+  tokenService = {
+    sign: jest.fn().mockResolvedValue(SIGNED_TOKEN),
+    expiresInSeconds: EXPIRES_IN_SECONDS,
+  };
+  authService = new AuthService({ userService, tokenService });
 });
 
 describe('When we register a new account', () => {
@@ -68,5 +84,62 @@ describe('When we register a new account', () => {
 
     expect(userService.getUserByEmail).not.toHaveBeenCalled();
     expect(userService.updateUserById).not.toHaveBeenCalled();
+  });
+});
+
+describe('When we log in', () => {
+  it('should check the credentials with the email and password sent', async () => {
+    userService.verifyCredentials.mockResolvedValue(CREATED_USER);
+
+    await authService.login(LOGIN_PARAMS);
+
+    expect(userService.verifyCredentials).toHaveBeenCalledWith(
+      LOGIN_PARAMS.email,
+      LOGIN_PARAMS.password,
+    );
+  });
+
+  it('should sign a token whose subject is the user id, and nothing else', async () => {
+    userService.verifyCredentials.mockResolvedValue(CREATED_USER);
+
+    await authService.login(LOGIN_PARAMS);
+
+    expect(tokenService.sign).toHaveBeenCalledWith({ sub: CREATED_USER.id });
+  });
+
+  it('should return the token as a Bearer token with its lifetime', async () => {
+    userService.verifyCredentials.mockResolvedValue(CREATED_USER);
+
+    const result = await authService.login(LOGIN_PARAMS);
+
+    expect(result).toEqual({
+      accessToken: SIGNED_TOKEN,
+      tokenType: 'Bearer',
+      expiresIn: EXPIRES_IN_SECONDS,
+    });
+  });
+
+  it('should throw UnauthorizedError and not sign a token when the credentials are invalid', async () => {
+    userService.verifyCredentials.mockResolvedValue(null);
+
+    await expect(authService.login(LOGIN_PARAMS)).rejects.toThrow(
+      UnauthorizedError,
+    );
+    expect(tokenService.sign).not.toHaveBeenCalled();
+  });
+
+  it('should use a generic message that does not say which part was wrong', async () => {
+    userService.verifyCredentials.mockResolvedValue(null);
+
+    await expect(authService.login(LOGIN_PARAMS)).rejects.toThrow(
+      'Invalid email or password',
+    );
+  });
+
+  it('should not look the user up through getUserByEmail (it would leak a 404)', async () => {
+    userService.verifyCredentials.mockResolvedValue(null);
+
+    await expect(authService.login(LOGIN_PARAMS)).rejects.toThrow();
+    expect(userService.getUserByEmail).not.toHaveBeenCalled();
   });
 });

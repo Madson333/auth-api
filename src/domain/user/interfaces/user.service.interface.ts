@@ -31,4 +31,5 @@ export interface IUserService {
     filter: Partial<IUser>,
     pagination?: Partial<IPagination>,
   ): Promise<IUser[]>;
+  verifyCredentials(email: string, password: string): Promise<IUser | null>;
 }

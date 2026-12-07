@@ -105,6 +105,45 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 
+  /auth/login:
+    post:
+      tags:
+        - Auth
+      summary: Log in and get an access token
+      operationId: login
+      description: Exchanges email and password for a short-lived JWT. Unknown email and wrong password return the same 401.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Credentials are valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+        '401':
+          description: Invalid email or password
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
   /users/{id}:
     get:
       tags:
@@ -261,6 +300,41 @@ components:
           minLength: 8
           maxLength: 72
           description: Plain-text password, hashed with bcrypt before storage. Max 72 because bcrypt ignores anything beyond 72 bytes.
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+          description: The user's email address
+        password:
+          type: string
+          minLength: 1
+          maxLength: 72
+          description: Plain-text password. No minimum length rule here; that policy applies when the password is created.
+    LoginResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - accessToken
+        - tokenType
+        - expiresIn
+      properties:
+        accessToken:
+          type: string
+          description: Signed JWT (HS256) whose `sub` is the user id
+        tokenType:
+          type: string
+          enum:
+            - Bearer
+          description: How to send the token (Authorization header)
+        expiresIn:
+          type: integer
+          description: Token lifetime in seconds
     UpdateUser:
       type: object
       additionalProperties: false

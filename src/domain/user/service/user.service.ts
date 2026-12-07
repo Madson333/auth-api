@@ -18,10 +18,14 @@ import { randomUUID } from 'node:crypto';
 const DEFAULT_LIST_LIMIT = 20;
 const DEFAULT_LIST_OFFSET = 0;
 
+// Plain text hashed once to get a dummy hash; its value is irrelevant.
+const DUMMY_PASSWORD = 'timing-equalizer-not-a-real-password';
+
 export class UserService implements IUserService {
   private userRepositoryRead: IUserRepositoryRead;
   private userRepositoryWrite: IUserRepositoryWrite;
   private passwordHasher: IPasswordHasher;
+  private dummyHashPromise?: Promise<string>;
 
   constructor({
     userRepositoryRead,
@@ -138,5 +142,45 @@ export class UserService implements IUserService {
     const { limit = DEFAULT_LIST_LIMIT, offset = DEFAULT_LIST_OFFSET } =
       pagination;
     return this.userRepositoryRead.listUsers(filter, { limit, offset });
+  }
+
+  /**
+   * Check an email/password pair. Unknown email and wrong password both return
+   * null and take the same time (bcrypt runs in both paths), so callers cannot
+   * tell which one happened.
+   * @param email - The email sent by the client (normalized here)
+   * @param password - The plain-text password sent by the client
+   * @returns The user when the credentials match, otherwise null
+   */
+  async verifyCredentials(
+    email: string,
+    password: string,
+  ): Promise<IUser | null> {
+    const credentials = await this.userRepositoryRead.findCredentialsByEmail(
+      formatEmail(email),
+    );
+
+    if (!credentials) {
+      await this.passwordHasher.compare(password, await this.getDummyHash());
+      return null;
+    }
+
+    const passwordMatches = await this.passwordHasher.compare(
+      password,
+      credentials.passwordHash,
+    );
+    return passwordMatches ? credentials.user : null;
+  }
+
+  /**
+   * Hash generated with the configured hasher, so it has the same cost as the
+   * real ones. The promise (not the string) is cached so concurrent calls share
+   * a single hash computation.
+   */
+  private getDummyHash(): Promise<string> {
+    if (!this.dummyHashPromise) {
+      this.dummyHashPromise = this.passwordHasher.hash(DUMMY_PASSWORD);
+    }
+    return this.dummyHashPromise;
   }
 }
